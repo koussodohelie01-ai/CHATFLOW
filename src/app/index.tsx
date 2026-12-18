@@ -13,7 +13,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/context/auth';
-import { supabase } from '@/lib/supabase';
+import {
+  SUPABASE_KEY,
+  SUPABASE_URL,
+  supabase,
+  usernameToEmail,
+} from '@/lib/supabase';
 
 type ScreenMode = 'home' | 'login' | 'signup';
 
@@ -26,7 +31,6 @@ export default function HomeScreen() {
   const router = useRouter();
   const { session } = useAuth();
   const [username, setUsername] = useState('');
-  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -36,35 +40,36 @@ export default function HomeScreen() {
 
   async function submit() {
     setNotice('');
-    const mail = email.trim();
-    if (!mail || !password) {
-      setNotice('Entrez votre adresse e-mail et votre mot de passe.');
-      return;
-    }
-    if (mode === 'signup' && username.trim().length < 2) {
-      setNotice("Choisissez un nom d'utilisateur de 2 caractères minimum.");
-      return;
-    }
-    if (mode === 'signup' && password.length < 6) {
-      setNotice('Le mot de passe doit faire 6 caractères minimum.');
+    const name = username.trim();
+    if (!name || !password) {
+      setNotice("Entrez votre nom d'utilisateur et votre mot de passe.");
       return;
     }
     setLoading(true);
-    if (mode === 'signup') {
-      const { data, error } = await supabase.auth.signUp({
-        email: mail,
-        password,
-        options: { data: { username: username.trim() } },
-      });
-      if (error) setNotice(error.message);
-      else if (!data.session)
-        setNotice('Compte créé. Confirmez votre e-mail puis connectez-vous.');
-    } else {
+    try {
+      if (mode === 'signup') {
+        const res = await fetch(`${SUPABASE_URL}/functions/v1/signup`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            apikey: SUPABASE_KEY,
+          },
+          body: JSON.stringify({ username: name, password }),
+        });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setNotice(out.error ?? 'Impossible de créer le compte.');
+          setLoading(false);
+          return;
+        }
+      }
       const { error } = await supabase.auth.signInWithPassword({
-        email: mail,
+        email: usernameToEmail(name),
         password,
       });
-      if (error) setNotice('E-mail ou mot de passe incorrect.');
+      if (error) setNotice("Nom d'utilisateur ou mot de passe incorrect.");
+    } catch {
+      setNotice('Connexion impossible. Vérifiez votre réseau.');
     }
     setLoading(false);
   }
@@ -259,29 +264,15 @@ export default function HomeScreen() {
                     : 'Connectez-vous pour retrouver vos conversations.'}
                 </Text>
 
-                {mode === 'signup' && (
-                  <>
-                    <Text style={styles.inputLabel}>Nom d'utilisateur</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={username}
-                      onChangeText={setUsername}
-                      placeholder="Votre nom"
-                      placeholderTextColor="#78849C"
-                      autoCapitalize="none"
-                    />
-                  </>
-                )}
-
-                <Text style={styles.inputLabel}>Adresse e-mail</Text>
+                <Text style={styles.inputLabel}>Nom d'utilisateur</Text>
                 <TextInput
                   style={styles.input}
-                  value={email}
-                  onChangeText={setEmail}
-                  placeholder="exemple@email.com"
+                  value={username}
+                  onChangeText={setUsername}
+                  placeholder="Votre nom"
                   placeholderTextColor="#78849C"
-                  keyboardType="email-address"
                   autoCapitalize="none"
+                  autoCorrect={false}
                 />
 
                 <Text style={styles.inputLabel}>Mot de passe</Text>
