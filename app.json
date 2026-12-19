@@ -23,12 +23,7 @@
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
-      [
-        "expo-router",
-        {
-          "root": "chatflow-src-complet/src/app"
-        }
-      ],
+      "expo-router",
       [
         "expo-splash-screen",
         {
