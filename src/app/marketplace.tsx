@@ -17,6 +17,7 @@ type L = {
   description: string;
   price: number;
   media_path: string | null;
+  media_kind: 'image' | 'video' | null;
   sold: boolean;
   created_at: string;
   profiles: { username: string; avatar_url: string | null } | null;
@@ -41,7 +42,7 @@ export default function MarketplaceScreen() {
   const load = useCallback(async () => {
     const { data } = await supabase
       .from('listings')
-      .select('id, seller_id, title, description, price, media_path, sold, created_at, profiles(username, avatar_url)')
+      .select('id, seller_id, title, description, price, media_path, media_kind, sold, created_at, profiles(username, avatar_url)')
       .order('created_at', { ascending: false })
       .limit(80);
     setItems((data as unknown as L[]) ?? []);
@@ -56,12 +57,14 @@ export default function MarketplaceScreen() {
     const amount = Number(price.replace(/\s/g, ''));
     if (title.trim().length < 2) return setError('Donnez un titre à votre annonce.');
     if (!Number.isFinite(amount) || amount < 0) return setError('Prix invalide.');
+    if (!photo) return setError('Ajoutez une photo ou une vidéo de ce que vous vendez.');
     setBusy(true);
     try {
-      const media_path = photo ? await uploadPublic(photo.blob, photo.name, photo.mime) : null;
+      const media_path = await uploadPublic(photo.blob, photo.name, photo.mime);
+      const media_kind = photo.mime.startsWith('video/') ? 'video' : 'image';
       const { error: err } = await supabase
         .from('listings')
-        .insert({ title: title.trim(), description: desc.trim(), price: Math.round(amount), media_path });
+        .insert({ title: title.trim(), description: desc.trim(), price: Math.round(amount), media_path, media_kind });
       if (err) throw err;
       setTitle('');
       setPrice('');
@@ -113,7 +116,7 @@ export default function MarketplaceScreen() {
           <TextInput style={[s.input, { minHeight: 70, textAlignVertical: 'top' }]} value={desc} onChangeText={setDesc} placeholder="Description" placeholderTextColor="#78849C" multiline maxLength={2000} />
           {photo && <Text style={s.muted}>📎 {photo.name}</Text>}
           <View style={[s.row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
-            <PickFile accept="image/*" label="📷 Ajouter une photo" maxMB={10} onPick={(blob, name, mime) => setPhoto({ blob, name, mime })} />
+            <PickFile accept="image/*,video/*" label="📷 Photo ou vidéo (obligatoire)" maxMB={50} onPick={(blob, name, mime) => setPhoto({ blob, name, mime })} />
             <Btn label={busy ? 'Envoi…' : "Publier l'annonce"} onPress={publish} disabled={busy} />
           </View>
           {error !== '' && <Text style={s.err}>{error}</Text>}
@@ -128,7 +131,7 @@ export default function MarketplaceScreen() {
         const mine = l.seller_id === me;
         return (
           <Card key={l.id}>
-            {url && <PublicMedia url={url} kind="image" />}
+            {url && <PublicMedia url={url} kind={l.media_kind ?? 'image'} />}
             <View style={[s.row, { justifyContent: 'space-between', alignItems: 'flex-start' }]}>
               <View style={{ flex: 1 }}>
                 <Text style={{ color: '#fff', fontWeight: '900', fontSize: 16 }}>{l.title}</Text>

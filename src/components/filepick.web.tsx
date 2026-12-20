@@ -51,12 +51,23 @@ export function PickFile({
   );
 }
 
-export function PublicMedia({ url, kind }: { url: string; kind: 'image' | 'video' }) {
+export function PublicMedia({
+  url,
+  kind,
+  autoPlay = false,
+}: {
+  url: string;
+  kind: 'image' | 'video' | 'audio';
+  autoPlay?: boolean;
+}) {
+  if (kind === 'audio')
+    return <audio src={url} controls autoPlay={autoPlay} style={{ width: '100%' }} />;
   if (kind === 'video')
     return (
       <video
         src={url}
         controls
+        autoPlay={autoPlay}
         playsInline
         preload="metadata"
         style={{ width: '100%', maxHeight: 440, borderRadius: 12, background: '#000' }}

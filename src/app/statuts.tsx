@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import { PickFile, PublicMedia } from '@/components/filepick';
+import { VoiceButton } from '@/components/media';
 import { AppShell } from '@/components/shell';
 import { Avatar, Btn, Card, H, s } from '@/components/ui';
 import { useAuth } from '@/context/auth';
@@ -12,7 +13,7 @@ import { C, timeAgo } from '@/lib/theme';
 type St = {
   id: string;
   author_id: string;
-  kind: 'text' | 'image';
+  kind: 'text' | 'image' | 'video' | 'audio';
   content: string;
   bg: string;
   media_path: string | null;
@@ -63,17 +64,28 @@ export default function StatutsScreen() {
     load();
   }
 
-  async function postImage(blob: Blob, name: string, mime: string) {
+  async function postMedia(blob: Blob, name: string, mime: string) {
+    const kind = mime.startsWith('video/')
+      ? 'video'
+      : mime.startsWith('audio/')
+        ? 'audio'
+        : mime.startsWith('image/')
+          ? 'image'
+          : null;
+    if (!kind) {
+      setError('Choisissez une photo, une vidéo ou un fichier audio.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
       const media_path = await uploadPublic(blob, name, mime);
       const { error: err } = await supabase
         .from('statuses')
-        .insert({ kind: 'image', media_path, content: '' });
+        .insert({ kind, media_path, content: '' });
       if (err) throw err;
     } catch {
-      setError('Impossible de publier la photo.');
+      setError('Impossible de publier le statut.');
     }
     setBusy(false);
     load();
@@ -84,6 +96,8 @@ export default function StatutsScreen() {
 
   useEffect(() => {
     if (!viewer || !current) return;
+    const kind = current[viewer.index]?.kind;
+    if (kind === 'video' || kind === 'audio') return; // on laisse finir la lecture
     const t = setTimeout(() => {
       if (viewer.index + 1 < current.length) setViewer({ ...viewer, index: viewer.index + 1 });
       else setViewer(null);
@@ -128,7 +142,15 @@ export default function StatutsScreen() {
           ))}
         </View>
         <View style={[s.row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
-          <PickFile accept="image/*" label="📷 Statut photo" maxMB={10} onPick={postImage} />
+          <View style={[s.row, { flexWrap: 'wrap', gap: 8 }]}>
+            <PickFile
+              accept="image/*,video/*,audio/*"
+              label="📎 Photo, vidéo ou audio"
+              maxMB={50}
+              onPick={postMedia}
+            />
+            <VoiceButton onRecorded={(blob, mime) => postMedia(blob, 'vocal', mime)} />
+          </View>
           <Btn label={busy ? 'Envoi…' : 'Publier le texte'} onPress={postText} disabled={busy} />
         </View>
         {error !== '' && <Text style={s.err}>{error}</Text>}
@@ -192,7 +214,9 @@ export default function StatutsScreen() {
                 {item.content}
               </Text>
             ) : (
-              publicUrl(item.media_path) && <PublicMedia url={publicUrl(item.media_path)!} kind="image" />
+              publicUrl(item.media_path) && (
+                <PublicMedia url={publicUrl(item.media_path)!} kind={item.kind} autoPlay />
+              )
             )}
           </Pressable>
         )}
