@@ -29,7 +29,7 @@ type Comment = {
 };
 
 const SELECT =
-  'id, author_id, content, media_path, media_kind, created_at, profiles(username, avatar_url), post_likes(user_id), post_comments(id)';
+  'id, author_id, content, media_path, media_kind, created_at, profiles!posts_author_id_fkey(username, avatar_url), post_likes(user_id), post_comments(id)';
 
 export function Feed({ videosOnly = false }: { videosOnly?: boolean }) {
   const { session } = useAuth();
@@ -168,7 +168,7 @@ function PostCard({
   async function loadComments() {
     const { data } = await supabase
       .from('post_comments')
-      .select('id, author_id, content, created_at, profiles(username, avatar_url)')
+      .select('id, author_id, content, created_at, profiles!post_comments_author_id_fkey(username, avatar_url)')
       .eq('post_id', post.id)
       .order('created_at', { ascending: true });
     setComments((data as unknown as Comment[]) ?? []);
