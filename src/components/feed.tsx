@@ -17,7 +17,7 @@ type Post = {
   created_at: string;
   profiles: { username: string; avatar_url: string | null } | null;
   post_likes: { user_id: string }[];
-  post_comments: { count: number }[];
+  post_comments: { id: string }[];
 };
 
 type Comment = {
@@ -29,7 +29,7 @@ type Comment = {
 };
 
 const SELECT =
-  'id, author_id, content, media_path, media_kind, created_at, profiles(username, avatar_url), post_likes(user_id), post_comments(count)';
+  'id, author_id, content, media_path, media_kind, created_at, profiles(username, avatar_url), post_likes(user_id), post_comments(id)';
 
 export function Feed({ videosOnly = false }: { videosOnly?: boolean }) {
   const { session } = useAuth();
@@ -159,7 +159,7 @@ function PostCard({
 }) {
   const [open, setOpen] = useState(false);
   const [comments, setComments] = useState<Comment[]>([]);
-  const [count, setCount] = useState(post.post_comments[0]?.count ?? 0);
+  const [count, setCount] = useState(post.post_comments.length);
   const [text, setText] = useState('');
   const liked = post.post_likes.some((l) => l.user_id === me);
   const name = post.profiles?.username ?? 'Utilisateur';
