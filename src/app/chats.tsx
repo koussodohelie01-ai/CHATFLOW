@@ -2,8 +2,9 @@ import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 
+import { NewGroup } from '@/components/newgroup';
 import { AppShell } from '@/components/shell';
-import { Avatar, s } from '@/components/ui';
+import { Avatar, Btn, s } from '@/components/ui';
 import { useAuth } from '@/context/auth';
 import { lastMessageLabel } from '@/lib/media';
 import { supabase } from '@/lib/supabase';
@@ -37,6 +38,7 @@ export default function ChatsScreen() {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Person[]>([]);
   const [error, setError] = useState('');
+  const [creating, setCreating] = useState(false);
 
   const load = useCallback(async () => {
     if (!me) return;
@@ -130,14 +132,27 @@ export default function ChatsScreen() {
 
   return (
     <AppShell active="chats" title="Messages">
-      <TextInput
-        style={s.input}
-        value={query}
-        onChangeText={setQuery}
-        placeholder="Trouver quelqu'un par son nom d'utilisateur"
-        placeholderTextColor="#78849C"
-        autoCapitalize="none"
-      />
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <TextInput
+          style={[s.input, { flex: 1 }]}
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Trouver quelqu'un par son nom d'utilisateur"
+          placeholderTextColor="#78849C"
+          autoCapitalize="none"
+        />
+        <Btn label={creating ? 'Fermer' : '👥 Groupe'} onPress={() => setCreating(!creating)} />
+      </View>
+      {creating && me && (
+        <NewGroup
+          me={me}
+          onClose={() => setCreating(false)}
+          onCreated={(id) => {
+            setCreating(false);
+            router.push({ pathname: '/chat/[id]', params: { id } });
+          }}
+        />
+      )}
       {error !== '' && <Text style={s.err}>{error}</Text>}
 
       {searching ? (

@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useCall } from '@/components/calls';
+import { Avatar, Btn, s as ui } from '@/components/ui';
 import { AttachButton, MediaContent, VoiceButton } from '@/components/media';
 import { useAuth } from '@/context/auth';
 import { MediaKind, uploadMedia } from '@/lib/media';
@@ -46,6 +47,12 @@ export default function ChatScreen() {
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
+  const [isGroup, setIsGroup] = useState(false);
+  const [creator, setCreator] = useState<string | null>(null);
+  const [members, setMembers] = useState<{ id: string; name: string; avatar: string | null }[]>([]);
+  const [showMembers, setShowMembers] = useState(false);
+  const [addQuery, setAddQuery] = useState('');
+  const [addResults, setAddResults] = useState<{ id: string; username: string; avatar_url: string | null }[]>([]);
 
   useEffect(() => {
     if (!authLoading && !session) router.replace('/');
@@ -54,16 +61,28 @@ export default function ChatScreen() {
   useEffect(() => {
     if (!id || !me) return;
     (async () => {
+      const { data: conv } = await supabase
+        .from('conversations')
+        .select('is_group, name, created_by')
+        .eq('id', id)
+        .single();
+      const group = !!conv?.is_group;
+      setIsGroup(group);
+      setCreator(conv?.created_by ?? null);
+
       const { data: members } = await supabase
         .from('conversation_members')
-        .select('user_id, profiles(username)')
+        .select('user_id, profiles(username, avatar_url)')
         .eq('conversation_id', id);
-      const others = (members ?? [])
-        .filter((m: any) => m.user_id !== me)
-        .map((m: any) => ({ id: m.user_id as string, name: m.profiles?.username as string }))
-        .filter((o) => o.name);
-      setTitle(others.map((o) => o.name).join(', ') || 'Conversation');
-      setPeer(others.length === 1 ? others[0] : null);
+      const all = (members ?? []).map((m: any) => ({
+        id: m.user_id as string,
+        name: (m.profiles?.username as string) ?? 'Utilisateur',
+        avatar: (m.profiles?.avatar_url as string | null) ?? null,
+      }));
+      setMembers(all);
+      const others = all.filter((o) => o.id !== me);
+      setTitle(group ? conv?.name || 'Groupe' : others.map((o) => o.name).join(', ') || 'Conversation');
+      setPeer(!group && others.length === 1 ? others[0] : null);
 
       const { data } = await supabase
         .from('messages')
@@ -97,6 +116,39 @@ export default function ChatScreen() {
       supabase.removeChannel(channel);
     };
   }, [id]);
+
+  useEffect(() => {
+    const q = addQuery.trim().replace(/[%_]/g, '');
+    if (q.length < 2 || !showMembers) {
+      setAddResults([]);
+      return;
+    }
+    const t = setTimeout(async () => {
+      const { data } = await supabase
+        .from('profiles')
+        .select('id, username, avatar_url')
+        .ilike('username', `%${q}%`)
+        .limit(8);
+      const inGroup = new Set(members.map((m) => m.id));
+      setAddResults(((data as any[]) ?? []).filter((p) => !inGroup.has(p.id)));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [addQuery, showMembers, members]);
+
+  async function addMember(p: { id: string; username: string; avatar_url: string | null }) {
+    const { error: err } = await supabase.rpc('add_group_members', { conv: id, member_ids: [p.id] });
+    if (err) return setError("Impossible d'ajouter cette personne.");
+    setMembers((prev) => [...prev, { id: p.id, name: p.username, avatar: p.avatar_url }]);
+    setAddQuery('');
+  }
+
+  async function leave() {
+    const { error: err } = await supabase.rpc('leave_group', { conv: id });
+    if (err) return setError('Impossible de quitter le groupe.');
+    router.replace('/chats');
+  }
+
+  const nameOf = (uid: string) => members.find((m) => m.id === uid)?.name ?? 'Utilisateur';
 
   function addLocal(m: Message) {
     setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [m, ...prev]));
@@ -167,6 +219,11 @@ export default function ChatScreen() {
             {title}
           </Text>
           <View style={[s.side, s.callBtns]}>
+            {isGroup && (
+              <Pressable onPress={() => setShowMembers(!showMembers)}>
+                <Text style={s.callIcon}>👥</Text>
+              </Pressable>
+            )}
             {supported && peer && (
               <>
                 <Pressable onPress={() => startCall(peer, id!, false)}>
@@ -179,6 +236,42 @@ export default function ChatScreen() {
             )}
           </View>
         </View>
+
+        {showMembers && (
+          <View style={{ padding: 14, gap: 10, borderBottomWidth: 1, borderBottomColor: '#202A40', backgroundColor: '#0D1324' }}>
+            <Text style={{ color: '#fff', fontWeight: '800' }}>Membres ({members.length})</Text>
+            {members.map((m) => (
+              <View key={m.id} style={ui.row}>
+                <Avatar name={m.name} url={m.avatar} size={30} />
+                <Text style={{ color: '#fff', flex: 1, fontSize: 13 }}>
+                  {m.name}
+                  {m.id === creator ? '  · créateur' : ''}
+                  {m.id === me ? '  (vous)' : ''}
+                </Text>
+              </View>
+            ))}
+            {creator === me && (
+              <>
+                <TextInput
+                  style={s.input}
+                  value={addQuery}
+                  onChangeText={setAddQuery}
+                  placeholder="Ajouter quelqu'un au groupe"
+                  placeholderTextColor="#78849C"
+                  autoCapitalize="none"
+                />
+                {addResults.map((p) => (
+                  <Pressable key={p.id} onPress={() => addMember(p)} style={ui.row}>
+                    <Avatar name={p.username} url={p.avatar_url} size={28} />
+                    <Text style={{ color: '#fff', flex: 1 }}>{p.username}</Text>
+                    <Text style={{ color: '#A99DFF', fontSize: 12, fontWeight: '800' }}>Ajouter</Text>
+                  </Pressable>
+                ))}
+              </>
+            )}
+            <Btn label="Quitter le groupe" kind="danger" onPress={leave} />
+          </View>
+        )}
 
         <FlatList
           data={messages}
@@ -194,6 +287,11 @@ export default function ChatScreen() {
             const mine = item.sender_id === me;
             return (
               <View style={[s.bubble, mine ? s.mine : s.theirs]}>
+                {isGroup && !mine && (
+                  <Text style={{ color: '#A99DFF', fontSize: 11, fontWeight: '800' }}>
+                    {nameOf(item.sender_id)}
+                  </Text>
+                )}
                 {item.kind === 'text' ? (
                   <Text style={s.bubbleText}>{item.content}</Text>
                 ) : (
